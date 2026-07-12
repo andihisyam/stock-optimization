@@ -1,0 +1,9 @@
+﻿numpy
+pandas
+scikit-learn
+optuna
+matplotlib
+joblib
+openpyxl
+scipy
+cvxpy

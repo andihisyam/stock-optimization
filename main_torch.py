@@ -88,6 +88,7 @@ def main():
     p_train.add_argument("--out_dir", default="models")
     p_train.add_argument("--tickers", nargs="+")
     p_train.add_argument("--subset", nargs="+", help="Subset fitur untuk training")
+    p_train.add_argument("--horizons", nargs="+", type=int, default=[22], help="Horizon training, default hanya 22 hari")
     p_train.add_argument(
         "--model_backend",
         choices=["seq2seq", "lstm_sklearn"],
@@ -142,6 +143,7 @@ def main():
             tickers_filter=args.tickers,
             subset_filter=args.subset,
             sentimen_path=args.sentiment_path,
+            horizons=args.horizons,
             model_backend=args.model_backend,
         )
         logger.info("Training selesai dan model berhasil disimpan!")
@@ -167,4 +169,5 @@ if __name__ == "__main__":
     os.makedirs("models", exist_ok=True)
     logger.info("Folder 'models' dipastikan tersedia.")
     main()
+
 

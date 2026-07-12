@@ -388,7 +388,7 @@ def train_each(
     data_path = Path(data_dir)
     data_path.mkdir(parents=True, exist_ok=True)
 
-    base = load_prices_from_folder(str(data_path))
+    base = load_prices_from_folder(str(data_path), tickers_filter=tickers_filter)
 
     # â”€â”€ Build fitur dasar â”€â”€
     print("[STEP] Build base features ...")
@@ -803,6 +803,7 @@ def train_each(
         build_excel_from_checkpoints(out_dir)
     except Exception as e:
         print(f"[WARN] Gagal rekap gabungan: {e}")
+
 
 
 
