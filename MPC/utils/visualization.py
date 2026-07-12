@@ -109,7 +109,7 @@ def plot_portfolio_scenarios(
 ) -> None:
     """
     Plot perbandingan 3 skenario nilai portofolio sepanjang H hari:
-      1. Best Case  : dari prediksi Kalman per hari (non-linear)
+      1. Best Case  : dari prediksi LSTM raw per hari
       2. Worst Case : pred_return - 2*sigma (dari risk analysis, linear)
       3. Realized   : dari data aktual
 
@@ -126,7 +126,7 @@ def plot_portfolio_scenarios(
     """
     _ensure_dir(out_dir)
 
-    # --- 1. BEST CASE: dari prediksi Kalman per hari ---
+    # --- 1. BEST CASE: dari prediksi LSTM raw per hari ---
     best_case_values = _build_best_case(tickers, weights, H, capital)
 
     # --- 3. REALIZED: dari data aktual ---
@@ -253,7 +253,7 @@ def _build_best_case(
     capital: float,
 ) -> Optional[np.ndarray]:
     """
-    Bangun array nilai portofolio best case dari prediksi Kalman per hari.
+    Bangun array nilai portofolio best case dari prediksi LSTM raw per hari.
 
     Return None jika tidak ada data prediksi yang bisa dibaca.
     """
@@ -267,11 +267,11 @@ def _build_best_case(
             continue
 
         df_pred = pd.read_csv(pred_file)
-        if "Pred_Close_Kalman" not in df_pred.columns or len(df_pred) < H:
+        if "Pred_Close_Raw" not in df_pred.columns or len(df_pred) < H:
             continue
 
-        kalman    = pd.to_numeric(df_pred["Pred_Close_Kalman"], errors="coerce").dropna()
-        daily_ret = np.log(kalman / kalman.shift(1)).fillna(0).values[:H]
+        raw_close = pd.to_numeric(df_pred["Pred_Close_Raw"], errors="coerce").dropna()
+        daily_ret = np.log(raw_close / raw_close.shift(1)).fillna(0).values[:H]
         best_case_daily.append(daily_ret)
 
     if not best_case_daily:
@@ -287,6 +287,7 @@ def _build_best_case(
 
     # Tambahkan titik awal (hari 0 = modal penuh)
     return capital * (1 + np.insert(best_cumret, 0, 0))
+
 
 
 

@@ -17,9 +17,8 @@ from utils.data_loader import load_historical_returns_matrix
 
 
 RETURN_COLUMNS = [
-    "Pred_End_Return_Kalman_Pct",
-    "Pred_Return_Pct",
     "Pred_End_Return_Raw_Pct",
+    "Pred_Return_Pct",
 ]
 CONFIDENCE_COLUMNS = ["Confidence_Score", "Selected_Test_DA", "Test_DA"]
 
@@ -108,3 +107,5 @@ def run_walk_forward_from_prediction_table(
         )
 
     return pd.DataFrame(rows).sort_values("Origin_Date").reset_index(drop=True)
+
+

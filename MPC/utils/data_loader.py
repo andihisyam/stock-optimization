@@ -194,7 +194,7 @@ def load_prediction_summary(H: int, pred_base_dir: str = PREDICTION_BASE_DIR) ->
     Load all_predictions.csv untuk horizon H.
 
     Mendukung dua skema:
-      - Baru: Pred_End_Return_Kalman_Pct / Selected_Test_DA
+      - Baru: Pred_End_Return_Raw_Pct / Selected_Test_DA
       - Lama: Pred_Return_Pct / Confidence_Score
     """
     path = os.path.join(pred_base_dir, "all_predictions.csv")
@@ -214,13 +214,13 @@ def load_prediction_summary(H: int, pred_base_dir: str = PREDICTION_BASE_DIR) ->
         raise ValueError(f"Tidak ada data prediksi untuk H_FWD={H} di {path}")
 
     ret_col = next(
-        (c for c in ["Pred_End_Return_Kalman_Pct", "Pred_Return_Pct", "Pred_End_Return_Raw_Pct"] if c in df.columns),
+        (c for c in ["Pred_End_Return_Raw_Pct", "Pred_Return_Pct"] if c in df.columns),
         None,
     )
     if ret_col is None:
         raise ValueError(
             "Kolom return prediksi tidak ditemukan. Butuh salah satu dari: "
-            "Pred_End_Return_Kalman_Pct, Pred_Return_Pct, Pred_End_Return_Raw_Pct"
+            "Pred_End_Return_Raw_Pct, Pred_Return_Pct"
         )
 
     conf_col = next(
@@ -442,7 +442,7 @@ def load_predicted_returns(
     dan terapkan confidence penalty.
 
     Alur per ticker:
-        1. Baca Pred_Close_Kalman dari CSV prediksi
+        1. Baca Pred_Close_Raw dari CSV prediksi
         2. Hitung log return H hari
         3. Kalikan dengan (confidence ^ CONFIDENCE_POWER) â†’ adjusted return
         4. Skip jika confidence < MIN_CONFIDENCE
@@ -468,13 +468,13 @@ def load_predicted_returns(
         ticker = os.path.basename(f).split(f"_H{H}")[0]
         df     = pd.read_csv(f)
 
-        if "Pred_Close_Kalman" not in df.columns:
-            print(f"[WARN] Lewati {ticker} â€” kolom Pred_Close_Kalman tidak ada")
+        if "Pred_Close_Raw" not in df.columns:
+            print(f"[WARN] Lewati {ticker} - kolom Pred_Close_Raw tidak ada")
             continue
 
-        kalman = pd.to_numeric(df["Pred_Close_Kalman"], errors="coerce").dropna()
-        if len(kalman) < H:
-            print(f"[WARN] Lewati {ticker} â€” data Kalman hanya {len(kalman)} baris")
+        raw_close = pd.to_numeric(df["Pred_Close_Raw"], errors="coerce").dropna()
+        if len(raw_close) < H:
+            print(f"[WARN] Lewati {ticker} - data prediksi raw hanya {len(raw_close)} baris")
             continue
 
         # Harga awal: ambil dari Pred_Close_Raw jika tersedia
@@ -484,9 +484,9 @@ def load_predicted_returns(
                 np.log(float(raw.iloc[-1]) / float(raw.iloc[0])) / H
             )
         else:
-            last_close = float(kalman.iloc[0])
+            last_close = float(raw_close.iloc[0])
 
-        log_ret    = np.log(float(kalman.iloc[H - 1]) / last_close)
+        log_ret    = np.log(float(raw_close.iloc[H - 1]) / last_close)
         confidence = float(np.clip(conf_map.get(ticker, 1.0), 0.0, 1.0))
 
         if confidence < MIN_CONFIDENCE:
@@ -504,7 +504,7 @@ def load_predicted_returns(
         conf_list.append(confidence)
 
         print(
-            f"  {ticker} | Pred Close H={H}: {float(kalman.iloc[H-1]):,.2f} | "
+            f"  {ticker} | Pred Close H={H}: {float(raw_close.iloc[H-1]):,.2f} | "
             f"Raw LogRet: {log_ret:+.4f} | Conf: {confidence:.3f} | "
             f"Adj LogRet: {adj_log_ret:+.4f}"
         )
@@ -652,6 +652,7 @@ def build_portfolio_timeseries(
         "Cash_Weight":                 cash_weight,
     })
     return df_port, realized_arr
+
 
 
 

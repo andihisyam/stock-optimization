@@ -10,7 +10,6 @@ import torch
 
 from config import DATE_COL, PRICE_COL, N_STEPS
 from utils.io_utils import load_price_single
-from utils.kalman import apply_kalman_filter_level_trend
 from utils.model_utils_seq2seq import build_lstm_model as build_lstm_model_seq2seq
 from utils.model_utils_sklearn import LSTMSklearnNet
 from utils.preprocess_sentimen import (
@@ -281,7 +280,6 @@ def _save_plot(
     ticker: str,
     horizon: int,
     pred_close_raw: np.ndarray,
-    pred_close_kalman: np.ndarray,
     actual_close: Optional[np.ndarray],
     out_dir: Path,
 ):
@@ -289,8 +287,7 @@ def _save_plot(
     days = np.arange(1, horizon + 1)
 
     plt.figure(figsize=(11, 5))
-    plt.plot(days, pred_close_raw, label="Prediksi raw", linestyle="--", color="orange")
-    plt.plot(days, pred_close_kalman, label="Prediksi kalman", color="darkorange")
+    plt.plot(days, pred_close_raw, label="Prediksi LSTM", color="darkorange", linewidth=2)
     if actual_close is not None and len(actual_close) > 0:
         d_act = np.arange(1, len(actual_close) + 1)
         plt.plot(d_act, actual_close, label="Aktual", color="steelblue", marker="x", linewidth=1.6)
@@ -311,7 +308,6 @@ def _save_csv(
     last_close: float,
     pred_ret: np.ndarray,
     pred_close_raw: np.ndarray,
-    pred_close_kalman: np.ndarray,
     actual_close: Optional[np.ndarray],
     out_dir: Path,
 ):
@@ -323,11 +319,9 @@ def _save_csv(
             "Hari_ke": days,
             "Pred_LogRet": pred_ret,
             "Pred_Close_Raw": pred_close_raw,
-            "Pred_Close_Kalman": pred_close_kalman,
         }
     )
     df_out["Pred_Return_Raw_Pct"] = (df_out["Pred_Close_Raw"] / last_close - 1.0) * 100.0
-    df_out["Pred_Return_Kalman_Pct"] = (df_out["Pred_Close_Kalman"] / last_close - 1.0) * 100.0
     if actual_close is not None and len(actual_close) > 0:
         act = np.full(horizon, np.nan, dtype=float)
         n = min(horizon, len(actual_close))
@@ -455,7 +449,6 @@ def predict_forward_sentiment(
         pred_ret_all = scaler_tgt.inverse_transform(pred_scaled.reshape(-1, 1)).reshape(-1)
         pred_ret = pred_ret_all[:h_fwd]
         pred_close_raw = log_returns_to_price_path(last_close, pred_ret)
-        pred_close_kalman = apply_kalman_filter_level_trend(pd.Series(pred_close_raw)).values
         actual_df = _load_actual_forward(
             ticker=ticker,
             horizon=h_fwd,
@@ -464,8 +457,8 @@ def predict_forward_sentiment(
         actual_close = actual_df[PRICE_COL].to_numpy(dtype=float) if actual_df is not None else None
 
         h_dir = Path(out_dir) / f"H{h_fwd}"
-        _save_plot(ticker, h_fwd, pred_close_raw, pred_close_kalman, actual_close, h_dir)
-        _save_csv(ticker, h_fwd, last_close, pred_ret, pred_close_raw, pred_close_kalman, actual_close, h_dir)
+        _save_plot(ticker, h_fwd, pred_close_raw, actual_close, h_dir)
+        _save_csv(ticker, h_fwd, last_close, pred_ret, pred_close_raw, actual_close, h_dir)
 
         actual_end_close = None
         actual_end_ret_pct = None
@@ -483,9 +476,7 @@ def predict_forward_sentiment(
                 "Last_Date": str(last_date.date()),
                 "Last_Close": last_close,
                 "Pred_End_Close_Raw": float(pred_close_raw[-1]),
-                "Pred_End_Close_Kalman": float(pred_close_kalman[-1]),
                 "Pred_End_Return_Raw_Pct": float((pred_close_raw[-1] / last_close - 1.0) * 100.0),
-                "Pred_End_Return_Kalman_Pct": float((pred_close_kalman[-1] / last_close - 1.0) * 100.0),
                 "Actual_End_Close": actual_end_close,
                 "Actual_End_Return_Pct": actual_end_ret_pct,
                 # Metric utama berbasis DA+IC + confidence siap pakai untuk MPC.
@@ -515,10 +506,11 @@ def predict_forward_sentiment(
 
     for h in sorted(set(all_df["H_FWD"])):
         dfh = all_df[all_df["H_FWD"] == h].copy()
-        dfh = dfh.sort_values("Pred_End_Return_Kalman_Pct", ascending=False).reset_index(drop=True)
+        dfh = dfh.sort_values("Pred_End_Return_Raw_Pct", ascending=False).reset_index(drop=True)
         dfh.index += 1
         dfh.to_csv(out_root / f"ranking_emiten_H{h}.csv", index_label="Rank")
 
     print(f"[DONE] Prediksi selesai. Output di: {out_root.resolve()}")
     return all_rows
+
 
