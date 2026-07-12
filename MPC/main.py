@@ -360,7 +360,7 @@ def main(
         print("\n[DONE] MPC selesai tanpa hasil tersimpan.")
         return
 
-    df_summary = pd.DataFrame([{k: v for k, v in result.items() if k != "sheet"}])
+    df_summary = pd.DataFrame([{k: v for k, v in result.items() if k not in {"sheet", "universe_audit", "baselines", "execution"}}])
     all_sheets = {
         f"H{H}": result["sheet"],
         "Summary": df_summary,
@@ -548,6 +548,7 @@ if __name__ == "__main__":
         capital=args.capital,
         out_dir=args.out_dir,
     )
+
 
 
 

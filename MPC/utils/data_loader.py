@@ -86,22 +86,40 @@ def load_price_csv(path: str) -> Optional[pd.DataFrame]:
     df["Return_Daily"]      = np.log(df["Close"] / df["Close"].shift(1))
     df["Cumulative_Return"] = (df["Close"] / df["Close"].iloc[0]) - 1
 
-    return df[["Date", "Close", "Return_Daily", "Cumulative_Return"]].dropna()
+    return df[["Date", "Close", "Return_Daily", "Cumulative_Return"]]
+
+
+def _get_last_historical_close(ticker: str) -> Optional[float]:
+    """Return the last available historical close before the evaluation horizon."""
+    hist_path = os.path.join(HISTORICAL_BASE_DIR, f"{ticker}.csv")
+    hist_df = load_price_csv(hist_path)
+    if hist_df is None or hist_df.empty:
+        return None
+    return float(hist_df["Close"].iloc[-1])
 
 
 def load_actual_prices(ticker: str, H: int) -> Optional[pd.DataFrame]:
     """
     Load harga aktual H hari ke depan dari folder Saham_Horizon_{H}.
 
-    Baris pertama di-skip karena merupakan harga awal sebelum periode.
-    Cumulative_Return dihitung ulang dari baris pertama yang tersisa.
+    Return hari pertama dijembatani dari close historis terakhir sebelum
+    horizon evaluasi, bukan diisi nol dan bukan dibuang.
     """
     path = os.path.join(ACTUAL_BASE_DIR, f"Saham_Horizon_{H}", f"{ticker}.csv")
-    df   = load_price_csv(path)
+    df = load_price_csv(path)
 
-    if df is not None and len(df) > 1:
-        df = df.iloc[1:].reset_index(drop=True)
-        df["Cumulative_Return"] = (df["Close"] / df["Close"].iloc[0]) - 1
+    if df is not None and not df.empty:
+        df = df.reset_index(drop=True)
+        previous_close = _get_last_historical_close(ticker)
+        if previous_close is None or previous_close <= 0:
+            previous_close = float(df["Close"].iloc[0])
+
+        close = df["Close"].astype(float)
+        prev = close.shift(1)
+        prev.iloc[0] = previous_close
+        df["Return_Daily"] = np.log(close / prev)
+        df["Cumulative_Return"] = (close / previous_close) - 1
+        df["Baseline_Close"] = previous_close
 
     return df
 

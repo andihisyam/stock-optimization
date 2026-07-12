@@ -98,36 +98,37 @@ def _build_total_row(
     z:          float,
     avg_vol:    float,
 ) -> dict:
-    """
-    Bangun baris TOTAL PORTOFOLIO sebagai ringkasan keseluruhan.
-
-    Expected return total = weighted sum dari individual return.
-    Volatility total memakai portfolio covariance jika tersedia; fallback ke rata-rata volatility individual.
-    """
+    """Bangun baris TOTAL PORTOFOLIO sebagai ringkasan keseluruhan."""
+    invested_weight = float(np.sum(weights))
     total_pred_ret = float(np.sum(weights * (np.exp(r_pred_raw.flatten()) - 1)))
-    vol_daily_total = avg_vol if pd.notna(avg_vol) else None
-    vol_h_total = vol_daily_total * np.sqrt(H) if vol_daily_total is not None else None
+
+    if invested_weight <= 1e-12:
+        vol_daily_total = 0.0
+        vol_h_total = 0.0
+    else:
+        vol_daily_total = avg_vol if pd.notna(avg_vol) else None
+        vol_h_total = vol_daily_total * np.sqrt(H) if vol_daily_total is not None else None
 
     return {
         "Ticker":            "TOTAL PORTOFOLIO",
-        "Weight_Pct":        100.0,
+        "Weight_Pct":        invested_weight * 100,
         "Modal_Rp":          capital,
         "Confidence_Score":  float(np.mean(conf_arr)),
         "Pred_Return_Pct":   total_pred_ret * 100,
         "Pred_Profit_Rp":    total_pred_ret * capital,
         "Vol_Harian":        vol_daily_total,
         "VaR_95_Pct":       (total_pred_ret + z * vol_h_total) * 100
-                             if vol_h_total else None,
+                             if vol_h_total is not None else None,
         "VaR_95_Rp":        (total_pred_ret + z * vol_h_total) * capital
-                             if vol_h_total else None,
+                             if vol_h_total is not None else None,
         "Worst_Case_Pct":   (total_pred_ret - 2 * vol_h_total) * 100
-                             if vol_h_total else None,
+                             if vol_h_total is not None else None,
         "Worst_Case_Rp":    (total_pred_ret - 2 * vol_h_total) * capital
-                             if vol_h_total else None,
+                             if vol_h_total is not None else None,
         "Risk_Return_Ratio": total_pred_ret / vol_h_total
-                             if vol_h_total else None,
+                             if vol_h_total and vol_h_total > 0 else None,
         "Sharpe_Pred":      (total_pred_ret - (RISK_FREE_RATE * H)) / vol_h_total
-                             if vol_h_total else None,
+                             if vol_h_total and vol_h_total > 0 else None,
     }
 
 
@@ -222,9 +223,14 @@ def _print_risk_table(df: pd.DataFrame, H: int, capital: float) -> None:
                   f"Rp{row['VaR_95_Rp']:>+15,.0f}")
             print(f"  Worst Case         : {row['Worst_Case_Pct']:>+10.2f}%  ->  "
                   f"Rp{row['Worst_Case_Rp']:>+15,.0f}")
-            print(f"  Risk/Return Ratio  : {row['Risk_Return_Ratio']:>10.4f}")
-            print(f"  Sharpe Pred (H)    : {row['Sharpe_Pred']:>10.4f}")
+            rr = row["Risk_Return_Ratio"]
+            sp = row["Sharpe_Pred"]
+            rr_txt = f"{rr:>10.4f}" if pd.notna(rr) else "       N/A"
+            sp_txt = f"{sp:>10.4f}" if pd.notna(sp) else "       N/A"
+            print(f"  Risk/Return Ratio  : {rr_txt}")
+            print(f"  Sharpe Pred (H)    : {sp_txt}")
 
     print(f"{'='*70}")
+
 
 

@@ -11,9 +11,9 @@ import os
 # ============================================================
 # PATH & DIREKTORI
 # ============================================================
-PREDICTION_BASE_DIR = r"D:\Kuliah\Skripsi\Code\predictions_forward"
+PREDICTION_BASE_DIR = r"D:\Kuliah\Skripsi\v2\predictions_forward_pilot"
 ACTUAL_BASE_DIR     = r"D:\Kuliah\Skripsi\Data"
-HISTORICAL_BASE_DIR = r"D:\Kuliah\Skripsi\Data\Saham_Horizon_22"
+HISTORICAL_BASE_DIR = r"D:\Kuliah\Skripsi\Data\Saham"
 OUTPUT_DIR          = "mpc_results"
 TRAINING_SUMMARY_XLSX = r"D:\Kuliah\Skripsi\Code\FIX_MODELS\ALL_training_summary.xlsx"
 
@@ -116,5 +116,6 @@ CONFIDENCE_LEVEL = 0.95
 # Risk-free rate harian (untuk Sharpe Ratio)
 # Default: 0.0001 â‰ˆ 2.5% per tahun
 RISK_FREE_RATE = 0.0001
+
 
 

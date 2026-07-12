@@ -1,4 +1,4 @@
-"""
+﻿"""
 utils/visualization.py
 ======================
 Semua fungsi plotting menggunakan matplotlib:
@@ -8,7 +8,7 @@ Semua fungsi plotting menggunakan matplotlib:
   - _save_fig                : helper simpan dan tutup figure
 
 Setiap fungsi hanya bertanggung jawab untuk membuat dan menyimpan satu plot.
-Tidak ada logika kalkulasi di sini — semua angka sudah dihitung sebelum masuk.
+Tidak ada logika kalkulasi di sini â€” semua angka sudah dihitung sebelum masuk.
 """
 
 import os
@@ -60,7 +60,7 @@ def plot_allocation(
     Parameter
     ---------
     tickers  : list kode saham
-    weights  : array bobot (0–1), harus sum = 1
+    weights  : array bobot (0â€“1), harus sum = 1
     H        : horizon (untuk judul dan nama file)
     out_dir  : direktori output
     filename : nama file output (default: allocation_H{H}.pdf)
@@ -70,10 +70,12 @@ def plot_allocation(
     mask   = weights > 0.001
     t_show = [t for t, m in zip(tickers, mask) if m]
     w_show = weights[mask]
+    if len(w_show) == 0:
+        t_show = ["CASH"]
+        w_show = np.array([1.0])
 
     plt.figure(figsize=(8, 5))
     bars = plt.bar(t_show, w_show * 100, color="steelblue")
-
     for bar, w in zip(bars, w_show):
         plt.text(
             bar.get_x() + bar.get_width() / 2,
@@ -83,7 +85,7 @@ def plot_allocation(
         )
 
     plt.ylabel("Bobot (%)")
-    plt.title(f"Alokasi Portofolio MPC — H={H}")
+    plt.title(f"Alokasi Portofolio MPC â€” H={H}")
     plt.xticks(rotation=45, ha="right")
     plt.grid(axis="y", alpha=0.3)
 
@@ -159,7 +161,7 @@ def plot_portfolio_scenarios(
     plt.xlabel("Hari ke-", fontsize=11)
     plt.ylabel("Nilai Portofolio (Rp)", fontsize=11)
     plt.title(
-        f"Perbandingan Skenario Portofolio — H={H} hari\n"
+        f"Perbandingan Skenario Portofolio â€” H={H} hari\n"
         f"Modal: Rp{capital:,.0f}",
         fontsize=13, fontweight="bold",
     )
@@ -229,7 +231,7 @@ def plot_benchmark_comparison(
     plt.xlabel("Hari ke-", fontsize=11)
     plt.ylabel("Cumulative Return (%)", fontsize=11)
     plt.title(
-        f"Perbandingan MPC vs Benchmark — H={H} hari\n"
+        f"Perbandingan MPC vs Benchmark â€” H={H} hari\n"
         f"Modal: Rp{capital:,.0f}",
         fontsize=13, fontweight="bold",
     )
@@ -275,11 +277,16 @@ def _build_best_case(
     if not best_case_daily:
         return None
 
-    w_used = weights[:len(best_case_daily)]
+    w_used = np.asarray(weights[:len(best_case_daily)], dtype=float)
+    if float(w_used.sum()) <= 1e-12:
+        # All-cash allocation: predicted scenario stays flat at capital.
+        return np.full(H + 1, float(capital))
+
     weighted_daily = np.average(best_case_daily, axis=0, weights=w_used)
     best_cumret    = np.exp(np.cumsum(weighted_daily)) - 1
 
     # Tambahkan titik awal (hari 0 = modal penuh)
     return capital * (1 + np.insert(best_cumret, 0, 0))
+
 
 
