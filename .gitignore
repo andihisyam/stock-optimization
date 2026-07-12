@@ -1,0 +1,79 @@
+﻿# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Logs
+*.log
+app.log
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Model checkpoints and training artifacts
+models/
+models_*/
+models-pilot/
+train_result*/
+FIX_MODELS/
+*.pt
+*.pth
+*.ckpt
+*.joblib
+*.pkl
+*.pickle
+
+# Prediction and experiment outputs
+predictions_forward/
+predictions_forward_*/
+mpc_results/
+MPC/mpc_results/
+outputs/
+output/
+results/
+reports/
+plots/
+excel/
+
+# Generated tables / large result files
+*.xlsx
+*.xls
+*.csv
+!requirements.txt
+
+# Keep source audit files, ignore generated LaTeX build artifacts
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Local scratch
+scratch/
+tmp/
+temp/

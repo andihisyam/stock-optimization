@@ -1,0 +1,1196 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{xurl}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+
+\setstretch{1.15}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Audit dan Rencana Revisi LSTM--MPC}
+\rhead{\thepage}
+\setlength{\headheight}{15pt}
+
+\definecolor{codebg}{RGB}{247,247,247}
+\definecolor{codeframe}{RGB}{215,215,215}
+\definecolor{critical}{RGB}{150,25,25}
+\definecolor{warning}{RGB}{145,85,0}
+\definecolor{good}{RGB}{20,105,55}
+\definecolor{bluegray}{RGB}{55,75,95}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=bluegray,
+    urlcolor=bluegray,
+    citecolor=bluegray,
+    pdftitle={Audit dan Rencana Revisi Pipeline LSTM-MPC},
+    pdfauthor={Dokumen kerja revisi penelitian}
+}
+
+\lstset{
+    backgroundcolor=\color{codebg},
+    frame=single,
+    rulecolor=\color{codeframe},
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    tabsize=4
+}
+
+\newcommand{\critical}[1]{\textcolor{critical}{\textbf{#1}}}
+\newcommand{\warningtext}[1]{\textcolor{warning}{\textbf{#1}}}
+\newcommand{\goodtext}[1]{\textcolor{good}{\textbf{#1}}}
+\newcommand{\todoitem}{\item[$\square$]}
+\newcommand{\verified}{\textbf{Status: teridentifikasi dari kode/hasil yang diaudit.}}
+\newcommand{\verify}{\textbf{Status: perlu diverifikasi saat pipeline dijalankan ulang.}}
+
+\title{\textbf{Dokumen Audit, Larangan, dan Rencana Revisi\\Pipeline LSTM--MPC untuk Optimasi Portofolio Saham LQ45}}
+\author{Dokumen kerja revisi penelitian}
+\date{Versi audit awal}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+Dokumen ini merangkum seluruh kritik teknis dan metodologis yang ditemukan pada pipeline Long Short-Term Memory (LSTM) dan Model Predictive Control (MPC) yang digunakan untuk prediksi return dan optimasi portofolio saham LQ45. Audit dilakukan terhadap kode Python, ringkasan hasil eksperimen, dan bagian metode serta hasil pada naskah penelitian. Tujuan dokumen ini bukan menyatakan bahwa penelitian harus dibuang, melainkan memberikan peta perbaikan yang sistematis agar definisi target, pemisahan data, evaluasi model, formulasi optimasi, perhitungan risiko, serta penulisan jurnal menjadi konsisten dan dapat dipertanggungjawabkan. Bagian akhir dokumen memuat daftar hal yang tidak boleh dilakukan dan daftar pekerjaan revisi berurutan dari tahap perbaikan data hingga penulisan ulang naskah.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Status Penelitian Saat Ini}
+
+Penelitian memiliki fondasi yang masih dapat dipertahankan, terutama pada gagasan integrasi prediksi return berbasis LSTM dengan optimasi portofolio. Struktur kode juga telah dipisahkan ke beberapa modul, penggunaan data dilakukan secara kronologis, scaler diterapkan dari data pelatihan, dan hasil eksperimen dapat ditelusuri ke beberapa tabel pada naskah. Namun, hasil yang ada sekarang \critical{belum dapat diperlakukan sebagai hasil final yang valid} karena terdapat ketidakkonsistenan pada definisi return, pemilihan model, penggunaan test set, rekonstruksi harga, formulasi MPC, perhitungan risiko, dan interpretasi hasil.
+
+Kesimpulan yang tepat adalah:
+
+\begin{quote}
+Pipeline penelitian belum selesai secara metodologis dan perlu direstrukturisasi serta dijalankan ulang. Penelitian tidak perlu dibuang, tetapi hasil lama tidak boleh langsung digunakan sebagai bukti final sebelum seluruh bagian kritis diperbaiki.
+\end{quote}
+
+Periode yang digunakan perlu ditetapkan secara eksplisit sebagai berikut:
+
+\begin{itemize}[leftmargin=1.2cm]
+    \item Periode data historis untuk pelatihan dan pengembangan model: 2 Maret 2015 sampai 28 Februari 2025.
+    \item Tanggal awal simulasi investasi atau prediksi out-of-sample: 3 Maret 2025.
+    \item Seluruh fitur, scaler, pemilihan model, covariance, dan confidence yang digunakan pada 3 Maret 2025 hanya boleh dibentuk dari informasi yang tersedia paling lambat 28 Februari 2025.
+\end{itemize}
+
+\section{Ringkasan Masalah Prioritas Tinggi}
+
+\begin{longtable}{p{0.05\textwidth} p{0.38\textwidth} p{0.49\textwidth}}
+\toprule
+\textbf{No.} & \textbf{Masalah} & \textbf{Dampak} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{No.} & \textbf{Masalah} & \textbf{Dampak} \\
+\midrule
+\endhead
+1 & Test set digunakan untuk memilih fitur dan saham terbaik. & Menimbulkan test-set selection bias; performa final menjadi terlalu optimistis dan test set tidak lagi independen. \\
+2 & Target dibuat dengan \texttt{pct\_change()}, tetapi harga direkonstruksi menggunakan fungsi eksponensial. & Simple return diperlakukan sebagai log-return; predicted price dan expected return dapat salah. \\
+3 & Naskah menyatakan satu cumulative return 22 hari, sedangkan kode menghasilkan 22 return harian. & Persamaan, arsitektur, evaluasi, dan interpretasi tidak menggambarkan eksperimen yang sebenarnya. \\
+4 & Input inferensi terakhir tidak benar-benar memakai 60 hari terakhir. & Prediksi untuk 3 Maret 2025 berpotensi menggunakan window yang berakhir lebih awal, tetapi ditempelkan pada tanggal dan harga terakhir. \\
+5 & Evaluasi multi-step diratakan seluruhnya. & Tanggal yang sama dihitung berkali-kali karena window tumpang tindih; metrik dapat bias. \\
+6 & Confidence score berasal dari normalisasi relatif Test DA dan Test IC. & Score bukan probabilitas dan kembali memakai test set untuk keputusan optimasi. \\
+7 & Bobot MPC terkunci oleh normalisasi batas maksimum. & Solver hampir tidak memiliki kebebasan; bobot akhir ditentukan oleh confidence, bukan optimasi return--risk. \\
+8 & Kode MPC tidak menggunakan covariance dan previous weight. & Formulasi kode tidak sesuai dengan persamaan jurnal; belum merupakan MPC sebagaimana diklaim. \\
+9 & Optimasi hanya dilakukan satu kali. & Belum ada receding horizon, rebalancing, dan penerapan keputusan pertama secara berulang. \\
+10 & Risiko portofolio dihitung dari rata-rata volatilitas aset. & Tidak menggunakan $\mathbf{w}^{T}\Sigma\mathbf{w}$; VaR dan volatility portofolio menjadi tidak valid. \\
+11 & Predicted gain 4,21\% tidak konsisten dengan expected return tabel. & Grafik dan tabel kemungkinan menggunakan definisi return serta titik awal yang berbeda. \\
+12 & Tidak ada baseline yang memadai. & Belum dapat dibuktikan apakah metode lebih baik daripada equal-weight, buy-and-hold, minimum variance, indeks, atau kas. \\
+\bottomrule
+\end{longtable}
+
+\section{Audit dan Kritik Pipeline LSTM}
+
+\subsection{Bagian yang Sudah Baik}
+
+Beberapa bagian yang dapat dipertahankan setelah diperiksa ulang adalah:
+
+\begin{itemize}
+    \item Data tidak dibagi secara acak, melainkan mengikuti urutan waktu.
+    \item Scaler di-fit pada data training dan diterapkan ke validation serta test.
+    \item Model memakai Huber loss, AdamW, gradient clipping, dan learning-rate scheduler.
+    \item Arsitektur decoder menghasilkan keluaran beberapa langkah ke depan.
+    \item Random seed telah ditetapkan.
+    \item Terdapat pemisahan modul preprocessing, pelatihan, evaluasi, prediksi, dan penyimpanan hasil.
+    \item Hasil lima saham pada tabel jurnal dapat ditelusuri ke ringkasan eksperimen.
+\end{itemize}
+
+Bagian-bagian tersebut tetap harus diuji ulang setelah definisi target dan evaluasi diperbaiki.
+
+\subsection{Ketidaksesuaian Pembagian Data}
+
+\verified
+
+Ringkasan hasil menunjukkan pembagian:
+
+\[
+70\%\;\text{training} + 10\%\;\text{validation} + 20\%\;\text{testing}.
+\]
+
+Sementara naskah menyatakan 70\%, 15\%, dan 15\%. Keduanya harus disamakan. Rekomendasi yang lebih praktis adalah mempertahankan 70/10/20, dengan syarat seluruh keputusan tuning dan seleksi hanya dilakukan pada training dan validation.
+
+Selain persentase, naskah harus menyebut tanggal aktual setiap split. Karena panjang data tiap saham berbeda, pembagian berbasis persentase dapat membuat tanggal test tiap saham tidak sama. Untuk membandingkan saham secara adil, gunakan \textit{common evaluation period}.
+
+\subsection{Penggunaan Test Set untuk Pemilihan Model}
+
+\verified
+
+Pemilihan kombinasi fitur dan saham menggunakan Test Directional Accuracy (DA) dan Test Information Coefficient (IC). Alur ini tidak diperbolehkan karena test set digunakan untuk mengambil keputusan penelitian.
+
+Alur yang benar adalah:
+
+\[
+\text{training}
+\rightarrow
+\text{tuning pada validation}
+\rightarrow
+\text{pemilihan fitur pada validation}
+\rightarrow
+\text{pemilihan saham pada validation}
+\rightarrow
+\text{evaluasi final satu kali pada test}.
+\]
+
+Apabila saham terbaik berubah saat score dihitung dari validation, perubahan tersebut harus diterima sebagai bagian dari hasil penelitian. Jangan memilih kembali saham berdasarkan test agar hasil terlihat lebih baik.
+
+\subsection{Kesalahan Simple Return dan Log-Return}
+
+\verified
+
+Target dibentuk menggunakan:
+
+\begin{lstlisting}[language=Python]
+df[out_col] = df.groupby("Ticker")[PRICE_COL].pct_change()
+\end{lstlisting}
+
+Fungsi \texttt{pct\_change()} menghasilkan simple return:
+
+\[
+r_t^{(s)} = \frac{P_t}{P_{t-1}} - 1.
+\]
+
+Namun, rekonstruksi harga menggunakan:
+
+\begin{lstlisting}[language=Python]
+pred_close_raw = last_close * np.exp(np.cumsum(pred_ret))
+\end{lstlisting}
+
+Rumus tersebut hanya benar untuk log-return:
+
+\[
+r_t^{(\ell)} = \ln\left(\frac{P_t}{P_{t-1}}\right).
+\]
+
+Dua pilihan yang sah adalah sebagai berikut.
+
+\subsubsection*{Pilihan A: mempertahankan simple return}
+
+\begin{lstlisting}[language=Python]
+df["ret_1d"] = df.groupby("Ticker")[PRICE_COL].pct_change()
+pred_close = last_close * np.cumprod(1.0 + pred_ret)
+\end{lstlisting}
+
+Cumulative return 22 hari:
+
+\[
+R_{t,22}^{(s)} = \prod_{h=1}^{22}(1+r_{t+h}^{(s)})-1.
+\]
+
+\subsubsection*{Pilihan B: mengubah seluruh target menjadi log-return}
+
+\begin{lstlisting}[language=Python]
+df["ret_1d"] = (
+    df.groupby("Ticker")[PRICE_COL]
+      .transform(lambda s: np.log(s / s.shift(1)))
+)
+pred_close = last_close * np.exp(np.cumsum(pred_ret))
+\end{lstlisting}
+
+Cumulative simple return dari cumulative log-return:
+
+\[
+R_{t,22}^{(s)} = \exp\left(\sum_{h=1}^{22}r_{t+h}^{(\ell)}\right)-1.
+\]
+
+Karena naskah awal menggunakan log-return, Pilihan B lebih konsisten, tetapi seluruh model perlu dilatih ulang.
+
+\subsection{Definisi Target 22 Hari Tidak Sesuai dengan Implementasi}
+
+\verified
+
+Naskah mendefinisikan target tunggal:
+
+\[
+r_{t,H}=\ln\left(\frac{P_{t+H}}{P_t}\right).
+\]
+
+Namun, implementasi menghasilkan vektor 22 return harian:
+
+\[
+\mathbf{y}_t =
+\left[
+ r_{t+1},r_{t+2},\ldots,r_{t+22}
+\right].
+\]
+
+Jika arsitektur sequence-to-sequence dipertahankan, metode harus ditulis sebagai:
+
+\[
+\hat{\mathbf{r}}_{t+1:t+22}
+=
+ f_{\theta}(\mathbf{X}_{t-59:t}),
+\]
+
+dengan cumulative return dihitung sesudah prediksi. Jangan menyebut model many-to-one atau mengklaim keluaran tunggal jika output sebenarnya berjumlah 22.
+
+\subsection{Input Inferensi Bukan 60 Hari Terakhir}
+
+\verified
+
+Fungsi pembentukan sequence inferensi masih mensyaratkan adanya 22 target setelah input. Akibatnya, sequence terakhir yang diambil dapat berhenti sekitar 22 hari sebelum akhir data. Sementara itu, tanggal dan harga acuan menggunakan observasi terakhir.
+
+Perlu dibuat fungsi inferensi khusus yang tidak membentuk target:
+
+\begin{lstlisting}[language=Python]
+def prepare_latest_input(df, feature_subset, scaler_dict, n_steps):
+    feature_df = df[feature_subset].copy()
+    scaled_df, _ = fit_scale(
+        feature_df,
+        scaler_dict=scaler_dict,
+        fit=False,
+    )
+
+    if len(scaled_df) < n_steps:
+        raise ValueError("Data tidak cukup untuk membentuk latest window.")
+
+    latest_window = scaled_df.iloc[-n_steps:].to_numpy(dtype=float)
+    return latest_window[np.newaxis, :, :]
+\end{lstlisting}
+
+Untuk investasi mulai 3 Maret 2025, latest window harus berakhir pada 28 Februari 2025.
+
+\subsection{Cross-Validation Belum Benar-Benar Diterapkan}
+
+\verified
+
+Nama fungsi dan kolom hasil menggunakan istilah \textit{cross-validation}, tetapi implementasi hanya memakai satu chronological holdout validation. Impor \texttt{TimeSeriesSplit} tidak otomatis membuat proses menjadi cross-validation.
+
+Terdapat dua pilihan:
+
+\begin{enumerate}
+    \item Ubah istilah menjadi \textit{single chronological validation split}; atau
+    \item Terapkan expanding-window cross-validation.
+\end{enumerate}
+
+Contoh expanding window:
+
+\[
+\begin{aligned}
+\text{Fold 1: }& T_1 \rightarrow V_1,\\
+\text{Fold 2: }& T_1+V_1 \rightarrow V_2,\\
+\text{Fold 3: }& T_1+V_1+V_2 \rightarrow V_3.
+\end{aligned}
+\]
+
+Jika biaya komputasi terlalu besar, single holdout tetap dapat digunakan, tetapi penamaannya harus jujur.
+
+\subsection{Overlap Label pada Batas Split}
+
+\verify
+
+Karena horizon target adalah 22 hari, sampel terakhir training dapat memakai target yang jatuh pada periode validation jika pembentukan sequence dilakukan sebelum pemisahan target yang aman. Hal serupa dapat terjadi pada batas validation--test.
+
+Perlu diterapkan salah satu strategi:
+
+\begin{itemize}
+    \item membentuk split berdasarkan tanggal target, bukan hanya tanggal akhir input;
+    \item menambahkan purge/embargo sebesar 22 hari di antara split;
+    \item memverifikasi bahwa tidak ada tanggal target yang muncul di lebih dari satu split.
+\end{itemize}
+
+\subsection{Evaluasi Multi-Step Menggandakan Tanggal yang Sama}
+
+\verified
+
+Flatten seluruh matriks prediksi dan aktual menyebabkan tanggal yang sama dihitung berkali-kali karena window bergeser satu hari. Jika terdapat 465 window dan 22 horizon, metrik dihitung dari 10.230 pasangan, padahal jumlah tanggal unik jauh lebih sedikit.
+
+Alternatif evaluasi:
+
+\begin{enumerate}
+    \item Hitung metrik per horizon: $t+1$, $t+5$, $t+10$, $t+22$.
+    \item Gabungkan prediksi untuk tanggal yang sama dengan rata-rata atau median.
+    \item Gunakan origin non-overlapping setiap 22 hari untuk evaluasi bulanan.
+\end{enumerate}
+
+Untuk tujuan portofolio bulanan, evaluasi non-overlapping atau walk-forward 22 hari lebih mudah dipertanggungjawabkan.
+
+\subsection{Metrik Belum Selaras dengan Tujuan Portofolio}
+
+\verified
+
+Model dipilih menggunakan DA dan IC seluruh return harian, sedangkan MPC memakai return kumulatif 22 hari. Model yang baik pada arah harian belum tentu baik dalam memprediksi return kumulatif bulanan.
+
+Tambahkan metrik berikut:
+
+\begin{itemize}
+    \item RMSE cumulative return 22 hari;
+    \item MAE cumulative return 22 hari;
+    \item directional accuracy cumulative return 22 hari;
+    \item correlation antara predicted dan actual cumulative return 22 hari;
+    \item hit rate ketika model memprediksi return positif/negatif.
+\end{itemize}
+
+\subsection{Confidence Score Bukan Probabilitas}
+
+\verified
+
+Score dibentuk dari min--max normalization DA dan IC, lalu dihitung:
+
+\[
+Score_i = 0.7\,DA_i^{norm} + 0.3\,IC_i^{norm}.
+\]
+
+Score tersebut adalah peringkat relatif terhadap kandidat lain. Nilai 0,78 tidak berarti tingkat keyakinan 78\%. Jika kandidat ditambah atau dihapus, score dapat berubah tanpa perubahan prediksi.
+
+Gunakan istilah \textit{Relative Forecasting Score} atau \textit{Validation Performance Score}. Jika tetap menggunakan istilah confidence, jelaskan bahwa nilainya bukan probabilitas.
+
+Score harus berasal dari validation atau rolling out-of-sample history sebelum 3 Maret 2025, bukan dari test period yang sedang dievaluasi.
+
+\subsection{Tidak Ada Ablation Study untuk Sentimen}
+
+\verified
+
+Semua kombinasi fitur mengandung sentimen. Karena tidak ada kombinasi tanpa sentimen, penelitian belum dapat menyatakan bahwa sentimen meningkatkan kinerja.
+
+Eksperimen minimal:
+
+\begin{longtable}{p{0.18\textwidth} p{0.7\textwidth}}
+\toprule
+\textbf{Kode} & \textbf{Kombinasi fitur} \\
+\midrule
+A1 & Lag return tanpa sentimen \\
+A2 & Lag return + sentimen \\
+B1 & OHLVC + lag return tanpa sentimen \\
+B2 & OHLVC + lag return + sentimen \\
+C1 & OHLVC + lag return + indikator teknikal tanpa sentimen \\
+C2 & OHLVC + lag return + indikator teknikal + sentimen \\
+\bottomrule
+\end{longtable}
+
+Kontribusi sentimen dinilai dari selisih validation dan out-of-sample test, bukan hanya dari satu saham terbaik.
+
+\subsection{Klaim MACD Terlalu Kuat}
+
+\verified
+
+MACD muncul pada beberapa model terbaik, tetapi rata-rata hasil seluruh saham tidak menunjukkan bahwa MACD konsisten mengungguli kombinasi lain. Klaim yang aman:
+
+\begin{quote}
+MACD appeared in the best-performing feature configurations of several selected stocks; however, its contribution was not consistent across the entire stock universe.
+\end{quote}
+
+\subsection{Periode Test Antar-Saham Tidak Sama}
+
+\verified
+
+Pembagian berbasis persentase panjang data menyebabkan saham lama dan saham baru dievaluasi pada periode pasar yang berbeda. Pemeringkatan saham dapat mencampurkan regime pasar yang tidak sama.
+
+Gunakan satu tanggal evaluasi bersama untuk seluruh saham yang memenuhi syarat. Saham dengan sejarah terlalu pendek dapat dikeluarkan dengan kriteria yang dinyatakan sebelum eksperimen.
+
+\subsection{Alignment Grafik Prediksi dan Aktual}
+
+\verified
+
+Tanggal grafik, harga acuan, dan hasil flatten belum terjamin berasal dari indeks waktu yang sama. Setelah memperbaiki definisi return, buat satu struktur hasil dengan kolom eksplisit:
+
+\begin{lstlisting}[language=Python]
+origin_date
+forecast_date
+horizon
+actual_return
+predicted_return
+actual_close
+predicted_close
+stock
+split
+\end{lstlisting}
+
+Grafik harus dibuat dari \texttt{forecast\_date} yang sama untuk prediksi dan aktual.
+
+\subsection{Penyimpanan Best Model pada CPU}
+
+\verified
+
+Penyimpanan state terbaik perlu menggunakan salinan independen:
+
+\begin{lstlisting}[language=Python]
+best_state = {
+    k: v.detach().cpu().clone()
+    for k, v in model.state_dict().items()
+}
+\end{lstlisting}
+
+atau:
+
+\begin{lstlisting}[language=Python]
+import copy
+best_state = copy.deepcopy(model.state_dict())
+\end{lstlisting}
+
+Tanpa clone/deepcopy, best state berpotensi berubah mengikuti pembaruan epoch berikutnya.
+
+\subsection{Interpretasi Kinerja Model}
+
+\verified
+
+Ringkasan awal menunjukkan rata-rata DA di bawah 50\%, IC sangat kecil, dan mayoritas $R^2$ negatif. Hal ini berarti kemampuan prediksi return masih terbatas. RMSE yang kecil tidak otomatis berarti model baik karena return memang berada pada skala kecil.
+
+Naskah harus membedakan:
+
+\begin{itemize}
+    \item terbaik secara relatif di antara kandidat;
+    \item kuat secara absolut;
+    \item berguna secara ekonomi setelah biaya transaksi.
+\end{itemize}
+
+Model dapat tetap diteliti walaupun hasilnya lemah, tetapi kesimpulan harus jujur.
+
+\section{Audit dan Kritik Pipeline MPC}
+
+\subsection{Bagian yang Sudah Baik}
+
+Beberapa bagian implementasi yang dapat dipertahankan adalah:
+
+\begin{itemize}
+    \item Konfigurasi parameter dipusatkan dalam file konfigurasi.
+    \item Terdapat pemisahan modul optimizer, loader, risk metrics, evaluasi, dan visualisasi.
+    \item Constraint long-only dan full investment telah ditulis.
+    \item Hasil bobot dan realized return dapat ditelusuri ke file keluaran.
+    \item Realized portfolio return sekitar $-3.19\%$ konsisten dengan weighted realized return tabel.
+    \item Maximum drawdown telah mulai dihitung.
+\end{itemize}
+
+Namun, formulasi inti harus diubah sebelum hasilnya dapat disebut MPC.
+
+\subsection{Bobot Terkunci oleh Normalisasi Batas Maksimum}
+
+\verified
+
+Batas awal dihitung menggunakan:
+
+\begin{lstlisting}[language=Python]
+max_weight_vec = max_weight * (0.5 + 0.5 * conf_vec)
+\end{lstlisting}
+
+Jumlah batas awal kurang dari 100\%, sehingga constraint full investment tidak feasible. Kode kemudian menormalkan batas hingga jumlahnya tepat 100\%.
+
+Jika:
+
+\[
+\sum_i w_i^{max}=1,
+\quad
+w_i \leq w_i^{max},
+\quad
+\sum_iw_i=1,
+\]
+
+maka solusi yang mungkin hanya:
+
+\[
+w_i=w_i^{max}.
+\]
+
+Akibatnya, optimizer tidak memilih bobot berdasarkan return dan risiko. Bobot akhir praktis menjadi normalisasi confidence score.
+
+Perbaikan:
+
+\begin{itemize}
+    \item tetapkan batas tetap yang jumlahnya lebih dari 100\%, misalnya setiap aset maksimal 30\% atau 35\%;
+    \item jangan menormalkan batas sampai jumlahnya tepat 100\%;
+    \item tambahkan aset kas agar feasibility tidak bergantung pada batas saham;
+    \item biarkan objective menentukan bobot di dalam ruang feasible.
+\end{itemize}
+
+\subsection{Kolom Max Weight Tidak Sama dengan Constraint Solver}
+
+\verified
+
+Tabel keluaran menyimpan batas sebelum normalisasi, sedangkan solver memakai batas setelah normalisasi. Karena itu, bobot terlihat melebihi batas yang dilaporkan.
+
+Simpan kedua nilai secara eksplisit apabila memang diperlukan:
+
+\begin{lstlisting}[language=Python]
+Max_Weight_Initial
+Max_Weight_Used_By_Solver
+Final_Weight
+\end{lstlisting}
+
+Namun, desain yang lebih baik adalah menghapus normalisasi batas tersebut.
+
+\subsection{Objective Kode Tidak Sesuai dengan Persamaan Jurnal}
+
+\verified
+
+Persamaan jurnal menyatakan:
+
+\[
+\max_{\mathbf{w}}
+\quad
+\mathbf{w}^{T}(\mathbf{c}\odot\hat{\mathbf{r}})
+-
+\lambda\mathbf{w}^{T}\Sigma\mathbf{w}
+-
+\rho\|\mathbf{w}-\mathbf{w}_{prev}\|_2^2.
+\]
+
+Namun, kode hanya memakai matriks identitas untuk penalti bobot dan tidak menggunakan covariance maupun previous weight. Dengan parameter yang ada, objective mendekati:
+
+\[
+0.6\|\mathbf{w}\|_2^2 - 2\hat{\mathbf{r}}^T\mathbf{w}.
+\]
+
+Ini bukan formulasi yang ditulis dalam naskah. Kode dan naskah harus disamakan dengan cara memperbaiki kode, bukan sekadar mengganti kalimat.
+
+\subsection{Implementasi Belum Menjadi Model Predictive Control}
+
+\verified
+
+Variabel keputusan hanya satu vektor bobot dan optimasi dijalankan satu kali. MPC memerlukan urutan keputusan:
+
+\[
+\mathbf{w}_{t|t},
+\mathbf{w}_{t+1|t},
+\ldots,
+\mathbf{w}_{t+H_c-1|t}.
+\]
+
+Kemudian hanya keputusan pertama diterapkan, data diperbarui, dan optimasi dijalankan kembali.
+
+Jika penelitian hanya melakukan satu kali optimasi, nama yang benar adalah \textit{single-period portfolio optimization} atau \textit{MPC-inspired optimization}. Jika ingin mempertahankan istilah MPC, implementasikan receding horizon.
+
+\subsection{Formulasi Minimum yang Sesuai untuk Satu Periode}
+
+Sebelum membangun MPC penuh, formulasi satu periode yang benar dapat digunakan sebagai baseline internal:
+
+\begin{lstlisting}[language=Python]
+w = cp.Variable(n)
+w_cash = cp.Variable(nonneg=True)
+
+mu_adj = confidence * predicted_return
+
+objective = cp.Maximize(
+    mu_adj @ w
+    - lambda_risk * cp.quad_form(w, covariance_matrix)
+    - rho_turnover * cp.sum_squares(w - previous_weights)
+)
+
+constraints = [
+    cp.sum(w) + w_cash == 1,
+    w >= 0,
+    w <= max_weight_vec,
+]
+
+problem = cp.Problem(objective, constraints)
+problem.solve(solver=cp.OSQP)
+\end{lstlisting}
+
+Formulasi matematisnya:
+
+\[
+\max_{\mathbf{w},w_c}
+\quad
+\hat{\boldsymbol{\mu}}^{T}\mathbf{w}
+-
+\lambda\mathbf{w}^{T}\Sigma\mathbf{w}
+-
+\rho\|\mathbf{w}-\mathbf{w}_{prev}\|_2^2
+\]
+
+\[
+\text{s.t.}
+\quad
+\sum_iw_i+w_c=1,
+\quad
+0\leq w_i\leq w_i^{max},
+\quad
+w_c\geq0.
+\]
+
+\subsection{Kerangka MPC yang Benar}
+
+Untuk horizon prediksi $H_p$ dan control horizon $H_c$, objective dapat ditulis:
+
+\[
+\max_{\mathbf{w}_{t:t+H_c-1}}
+\sum_{k=0}^{H_c-1}
+\left[
+\hat{\boldsymbol{\mu}}_{t+k|t}^{T}\mathbf{w}_{t+k|t}
+-
+\lambda\mathbf{w}_{t+k|t}^{T}\Sigma_{t+k|t}\mathbf{w}_{t+k|t}
+-
+\rho\|\mathbf{w}_{t+k|t}-\mathbf{w}_{t+k-1|t}\|_2^2
+\right].
+\]
+
+Prosedur receding horizon:
+
+\begin{enumerate}
+    \item Pada tanggal $t$, gunakan data sampai tanggal $t$.
+    \item Prediksi return untuk $t+1$ sampai $t+22$.
+    \item Optimalkan bobot untuk beberapa langkah ke depan.
+    \item Terapkan hanya bobot pertama.
+    \item Setelah periode rebalancing berikutnya, perbarui data dan ulangi proses.
+\end{enumerate}
+
+Rebalancing dapat dilakukan harian, mingguan, atau setiap 22 hari, tetapi harus dinyatakan dan konsisten.
+
+\subsection{Expected Return Memiliki Beberapa Versi}
+
+\verified
+
+Hasil lama mengandung raw return, confidence-adjusted return, weighted log-return, dan predicted scenario dari jalur harga. Nilai-nilai tersebut tidak mengukur hal yang sama.
+
+Setelah revisi, gunakan satu definisi utama:
+
+\begin{enumerate}
+    \item LSTM menghasilkan 22 log-return harian.
+    \item Return kumulatif per saham:
+    \[
+    \hat{R}_{i,22}=\exp\left(\sum_{h=1}^{22}\hat{r}_{i,t+h}\right)-1.
+    \]
+    \item Expected portfolio simple return:
+    \[
+    \hat{R}_{p,22}=\sum_iw_i\hat{R}_{i,22}
+    \]
+    untuk buy-and-hold selama horizon tersebut.
+\end{enumerate}
+
+Jika confidence digunakan, tampilkan raw dan adjusted return secara terpisah dan jelaskan mana yang masuk ke optimizer.
+
+\subsection{Log-Return Tidak Boleh Langsung Dikalikan Modal}
+
+\verified
+
+Keuntungan rupiah dari log-return $r$ harus menggunakan:
+
+\[
+Profit = Capital\times(\exp(r)-1).
+\]
+
+Contoh kode:
+
+\begin{lstlisting}[language=Python]
+expected_simple_return = np.expm1(expected_log_return)
+expected_profit_rp = capital * expected_simple_return
+\end{lstlisting}
+
+Jangan menghitung \texttt{capital * log\_return} sebagai keuntungan aktual.
+
+\subsection{Angka Predicted Gain 4,21\% Tidak Konsisten}
+
+\verified
+
+Weighted expected return tabel lama bernilai negatif, sedangkan grafik menunjukkan keuntungan positif 4,21\%. Grafik menghitung perubahan antar titik predicted price, bukan perubahan dari harga aktual pada tanggal investasi, serta tidak menggunakan adjustment yang sama dengan tabel.
+
+Setelah revisi, semua hasil harus memakai titik awal yang sama:
+
+\[
+P_{0}=\text{harga penutupan 28 Februari 2025}
+\]
+
+atau harga eksekusi 3 Maret 2025 jika data tersedia. Tanggal dan definisi harga eksekusi harus dinyatakan.
+
+\subsection{Perhitungan Portfolio Volatility Salah}
+
+\verified
+
+Rata-rata volatilitas saham bukan portfolio volatility. Rumus yang benar:
+
+\[
+\sigma_p=\sqrt{\mathbf{w}^{T}\Sigma\mathbf{w}}.
+\]
+
+Untuk horizon 22 hari dengan asumsi iid sederhana:
+
+\[
+\sigma_{p,22}=\sigma_{p,daily}\sqrt{22}.
+\]
+
+Covariance harus dihitung hanya dari data historis yang tersedia sebelum tanggal keputusan. Gunakan rolling window, misalnya 60, 126, atau 252 hari, dan lakukan sensitivity analysis.
+
+\subsection{Tabel Risiko Lama Adalah Risiko Per Aset}
+
+\verified
+
+Baris MEDC, AKRA, ADMR, MDKA, dan BBNI menunjukkan risiko masing-masing saham. Judul yang tepat adalah \textit{Asset-Level Risk Evaluation}. Tambahkan tabel khusus portofolio yang berisi:
+
+\begin{itemize}
+    \item total return;
+    \item annualized volatility;
+    \item Sharpe ratio;
+    \item VaR 95\%;
+    \item maximum drawdown;
+    \item turnover;
+    \item transaction cost;
+    \item ending portfolio value.
+\end{itemize}
+
+\subsection{VaR Harus Memiliki Konvensi Tanda dan Horizon yang Jelas}
+
+\verified
+
+Jika kuantil return bawah dilaporkan sebagai angka negatif, sebut sebagai \textit{5\% lower-tail return}. Jika memakai istilah VaR sebagai besaran kerugian, laporkan positif:
+
+\[
+VaR_{95\%}= -\left(\mu_p+z_{0.05}\sigma_p\right).
+\]
+
+Naskah harus menyebut:
+
+\begin{itemize}
+    \item metode VaR: parametric, historical, atau Monte Carlo;
+    \item horizon: satu hari atau 22 hari;
+    \item confidence level;
+    \item frekuensi return;
+    \item apakah angka diannualisasi.
+\end{itemize}
+
+\subsection{Evaluasi Realized Return Berpotensi Melewatkan Baris Awal}
+
+\verified
+
+Return sudah kehilangan baris pertama karena \texttt{shift(1)} dan \texttt{dropna()}, tetapi loader kemudian menghapus satu baris lagi. Hal ini dapat menggeser periode realized return.
+
+Gunakan struktur harga berikut:
+
+\begin{itemize}
+    \item satu harga awal pada 28 Februari 2025 atau harga eksekusi 3 Maret 2025;
+    \item seluruh harga selama horizon investasi;
+    \item jangan menghapus observasi tambahan setelah return dibentuk kecuali ada alasan eksplisit.
+\end{itemize}
+
+\subsection{Daily Return dan Cumulative Return Harus Berasal dari Seri Portofolio yang Sama}
+
+\verified
+
+Bangun nilai portofolio terlebih dahulu:
+
+\[
+V_t=\sum_iA_{i,0}\frac{P_{i,t}}{P_{i,0}}+A_{cash,t},
+\]
+
+dengan $A_{i,0}$ adalah alokasi awal. Kemudian:
+
+\[
+R_{p,t}=\frac{V_t}{V_{t-1}}-1.
+\]
+
+Dari satu seri $V_t$ yang sama, hitung total return, volatility, Sharpe, VaR, dan maximum drawdown. Jangan menghitung setiap metrik dari seri yang berbeda.
+
+\subsection{Sharpe Ratio Harus Memiliki Satuan yang Jelas}
+
+\verified
+
+Jika menggunakan return harian:
+
+\[
+SR_{annual}=\frac{\bar{r}_d-r_{f,d}}{\sigma_d}\sqrt{252}.
+\]
+
+Nyatakan risk-free rate, sumber, periode, dan metode konversi ke return harian. Bedakan \textit{predicted asset Sharpe} dan \textit{realized portfolio Sharpe}.
+
+\subsection{Baseline Belum Diimplementasikan}
+
+\verified
+
+Minimal baseline yang harus tersedia:
+
+\begin{enumerate}
+    \item Equal-weight pada saham yang sama.
+    \item Buy-and-hold.
+    \item Global minimum variance.
+    \item Mean--variance tanpa confidence.
+    \item Benchmark indeks LQ45.
+    \item Cash/risk-free.
+\end{enumerate}
+
+Perbandingan harus memakai tanggal, biaya, universe, dan frekuensi rebalancing yang sama.
+
+\subsection{Model Dipaksa Berinvestasi Penuh saat Sinyal Negatif}
+
+\verified
+
+Ketika mayoritas predicted return negatif, constraint $\sum_iw_i=1$ tanpa kas memaksa seluruh modal tetap masuk saham. Tambahkan cash asset atau ubah constraint menjadi:
+
+\[
+\sum_iw_i\leq1,
+\]
+
+dengan sisa bobot dianggap kas. Return kas dapat menggunakan nol atau risk-free rate.
+
+\subsection{Biaya Transaksi, Slippage, dan Lot Belum Diperhitungkan}
+
+\verify
+
+Untuk menyatakan manfaat ekonomi, pipeline perlu mempertimbangkan:
+
+\begin{itemize}
+    \item fee beli dan jual;
+    \item slippage;
+    \item pembulatan pembelian ke lot saham;
+    \item sisa kas setelah pembulatan;
+    \item turnover pada setiap rebalancing.
+\end{itemize}
+
+Hasil sebelum biaya dan setelah biaya harus dilaporkan terpisah.
+
+\section{Masalah Lintas Pipeline LSTM--MPC}
+
+\subsection{Satu Definisi Return untuk Seluruh Pipeline}
+
+Seluruh pipeline harus menggunakan aturan yang sama dari preprocessing sampai evaluasi. Rekomendasi:
+
+\begin{enumerate}
+    \item Gunakan log-return harian sebagai target LSTM.
+    \item Prediksi 22 log-return harian.
+    \item Konversi ke cumulative simple return sebelum masuk ke optimasi.
+    \item Gunakan simple return untuk nilai portofolio dan keuntungan rupiah.
+    \item Gunakan daily simple portfolio return untuk evaluasi realized performance.
+\end{enumerate}
+
+\subsection{Satu Garis Waktu yang Konsisten}
+
+\begin{itemize}
+    \item Data terakhir yang boleh digunakan untuk keputusan 3 Maret 2025 adalah 28 Februari 2025.
+    \item Tidak boleh ada fitur, score, covariance, atau scaler yang menggunakan data setelah 28 Februari 2025.
+    \item Periode realized return dimulai dari harga eksekusi yang didefinisikan secara konsisten.
+    \item Tanggal origin dan forecast date harus disimpan pada semua file hasil.
+\end{itemize}
+
+\subsection{Pisahkan Seleksi Model dan Evaluasi Final}
+
+\begin{itemize}
+    \item Training: melatih bobot model.
+    \item Validation: tuning hyperparameter, memilih fitur, memilih saham, menghitung score.
+    \item Test: evaluasi final, tanpa pemilihan ulang.
+    \item Live/future simulation: 3 Maret 2025 dan seterusnya, jika data aktual tersedia.
+\end{itemize}
+
+\subsection{Walk-Forward Evaluation}
+
+Satu keputusan investasi belum cukup untuk membuktikan stabilitas. Gunakan walk-forward:
+
+\[
+\text{fit/update}
+\rightarrow
+\text{forecast 22 hari}
+\rightarrow
+\text{optimize}
+\rightarrow
+\text{apply first decision}
+\rightarrow
+\text{roll forward}.
+\]
+
+Output utama:
+
+\begin{itemize}
+    \item cumulative wealth;
+    \item rolling weights;
+    \item turnover;
+    \item return per rebalance;
+    \item comparison against baselines;
+    \item drawdown curve.
+\end{itemize}
+
+\section{DON'TS: Hal yang Tidak Boleh Dilakukan}
+
+\begin{enumerate}[label=\textbf{D\arabic*.}, leftmargin=1.4cm]
+    \item Jangan menggunakan test set untuk memilih hyperparameter, kombinasi fitur, saham, confidence score, atau parameter optimasi.
+    \item Jangan hanya mengubah tulisan jurnal tanpa memperbaiki kode dan menjalankan ulang eksperimen.
+    \item Jangan mencampurkan simple return dan log-return dalam satu pipeline tanpa konversi yang jelas.
+    \item Jangan memakai \texttt{exp(cumsum(return))} apabila return berasal dari \texttt{pct\_change()}.
+    \item Jangan menyebut keluaran sebagai satu cumulative return jika model sebenarnya menghasilkan 22 return harian.
+    \item Jangan menyebut single holdout sebagai cross-validation.
+    \item Jangan meratakan seluruh prediksi multi-step tanpa menangani tanggal duplikat akibat overlapping windows.
+    \item Jangan menyebut score relatif sebagai probabilitas confidence.
+    \item Jangan menyatakan sentimen meningkatkan model tanpa eksperimen pembanding tanpa sentimen.
+    \item Jangan menyatakan MACD paling baik hanya karena muncul pada beberapa saham terbaik.
+    \item Jangan membandingkan saham pada periode test yang berbeda lalu menganggap hasilnya sepenuhnya sebanding.
+    \item Jangan memakai sequence inferensi yang masih memerlukan target masa depan.
+    \item Jangan menyimpan best model tanpa clone/deepcopy state dictionary.
+    \item Jangan menyebut optimasi sebagai MPC jika hanya ada satu vektor bobot dan satu kali optimasi.
+    \item Jangan menormalkan batas maksimum hingga jumlahnya tepat 100\%, karena bobot akan terkunci pada batas tersebut.
+    \item Jangan menampilkan batas bobot yang berbeda dari batas yang benar-benar digunakan solver.
+    \item Jangan mengklaim objective mempertimbangkan covariance jika kode tidak menggunakan covariance matrix.
+    \item Jangan mengklaim turnover penalty jika kode tidak memakai previous weight.
+    \item Jangan menghitung portfolio volatility dengan rata-rata volatilitas aset.
+    \item Jangan menghitung profit rupiah dengan mengalikan modal dan log-return secara langsung.
+    \item Jangan memakai angka predicted return dari grafik dan tabel jika titik awal serta definisinya berbeda.
+    \item Jangan menyebut risiko per saham sebagai risiko portofolio.
+    \item Jangan melaporkan Sharpe ratio tanpa menjelaskan frekuensi dan annualization.
+    \item Jangan memaksa full investment ketika seluruh sinyal negatif tanpa menyediakan aset kas.
+    \item Jangan menyatakan metode unggul tanpa baseline yang dihitung pada periode dan biaya yang sama.
+    \item Jangan mengabaikan transaction cost, slippage, turnover, dan pembulatan lot apabila ingin menyatakan manfaat ekonomi.
+    \item Jangan menjalankan ulang seluruh 369 eksperimen sebelum pilot pada beberapa saham berhasil dan lolos pemeriksaan.
+    \item Jangan menyembunyikan hasil negatif. Hasil negatif tetap valid jika metodologinya benar.
+\end{enumerate}
+
+\section{TO-DO LIST: Rencana Perbaikan Berurutan}
+
+\subsection{Tahap 0: Pengamanan dan Reproduksibilitas}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Buat salinan penuh kode dan hasil lama sebelum perubahan.
+    \todoitem Buat branch Git khusus revisi, misalnya \texttt{revision-pipeline-v2}.
+    \todoitem Simpan seluruh parameter dalam satu file konfigurasi.
+    \todoitem Buat \texttt{requirements.txt} atau \texttt{environment.yml}.
+    \todoitem Tetapkan random seed Python, NumPy, dan PyTorch.
+    \todoitem Buat README berisi urutan menjalankan pipeline.
+    \todoitem Simpan metadata eksperimen: tanggal, saham, fitur, seed, split, hyperparameter, dan commit hash.
+\end{itemize}
+
+\subsection{Tahap 1: Tetapkan Protokol Penelitian}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Tetapkan target sebagai 22 log-return harian atau satu return kumulatif; rekomendasi: 22 log-return harian.
+    \todoitem Tetapkan input window 60 hari.
+    \todoitem Tetapkan horizon investasi 22 hari.
+    \todoitem Tetapkan periode data 2 Maret 2015--28 Februari 2025.
+    \todoitem Tetapkan tanggal keputusan pertama 3 Maret 2025.
+    \todoitem Tetapkan split 70/10/20 dan tanggal aktualnya.
+    \todoitem Tetapkan common validation dan common test period untuk seluruh saham.
+    \todoitem Tetapkan purge/embargo 22 hari jika diperlukan.
+    \todoitem Tetapkan kriteria saham yang dikeluarkan karena sejarah tidak cukup.
+    \todoitem Tetapkan apakah model dilatih per saham atau model global.
+\end{itemize}
+
+\subsection{Tahap 2: Perbaikan Preprocessing dan Target LSTM}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Ubah target menjadi log-return harian secara konsisten.
+    \todoitem Ganti semua nama kolom yang salah, misalnya \texttt{Pred\_LogRet} hanya untuk log-return.
+    \todoitem Pastikan technical indicators hanya memakai data masa lalu.
+    \todoitem Pastikan sentiment harian tidak memakai data masa depan.
+    \todoitem Verifikasi penanganan akhir pekan, hari libur, dan hari tanpa posting.
+    \todoitem Verifikasi bahwa scaler hanya di-fit pada training.
+    \todoitem Buat pemeriksaan otomatis untuk mendeteksi overlap tanggal target antar-split.
+    \todoitem Simpan tanggal origin dan tanggal forecast pada setiap sequence.
+\end{itemize}
+
+\subsection{Tahap 3: Perbaikan Dataset dan Inferensi}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Buat fungsi sequence training dengan target 22 langkah.
+    \todoitem Buat fungsi latest-window inference tanpa target.
+    \todoitem Pastikan latest window untuk prediksi 3 Maret 2025 berakhir 28 Februari 2025.
+    \todoitem Tambahkan unit test untuk panjang input dan horizon output.
+    \todoitem Tambahkan unit test rekonstruksi harga dari log-return.
+    \todoitem Tambahkan unit test agar cumulative return manual sama dengan hasil fungsi.
+\end{itemize}
+
+\subsection{Tahap 4: Perbaikan Training dan Seleksi Model}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Gunakan validation loss untuk Optuna.
+    \todoitem Pilih feature combination hanya dari validation.
+    \todoitem Pilih saham hanya dari validation.
+    \todoitem Hitung Relative Forecasting Score dari validation, bukan test.
+    \todoitem Simpan best state menggunakan clone/deepcopy.
+    \todoitem Putuskan apakah memakai single holdout atau expanding-window CV.
+    \todoitem Jika memakai single holdout, hapus istilah CV dari fungsi dan tabel.
+    \todoitem Tambahkan early stopping atau jelaskan alasan tidak menggunakannya.
+    \todoitem Simpan training curve dan validation curve.
+\end{itemize}
+
+\subsection{Tahap 5: Perbaikan Evaluasi LSTM}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Hitung RMSE, MAE, DA, dan IC per horizon.
+    \todoitem Hitung cumulative-return RMSE dan MAE untuk 22 hari.
+    \todoitem Hitung directional accuracy cumulative return 22 hari.
+    \todoitem Tangani overlapping forecasts berdasarkan tanggal unik.
+    \todoitem Tambahkan naive zero-return baseline.
+    \todoitem Tambahkan persistence atau historical mean baseline.
+    \todoitem Bandingkan LSTM dengan model sederhana, misalnya linear regression atau random walk.
+    \todoitem Buat grafik actual vs predicted return dengan alignment tanggal yang benar.
+    \todoitem Laporkan hasil seluruh saham, bukan hanya lima terbaik.
+    \todoitem Laporkan distribusi performa, bukan hanya nilai maksimum.
+\end{itemize}
+
+\subsection{Tahap 6: Ablation Study Fitur}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Jalankan pasangan fitur dengan dan tanpa sentimen.
+    \todoitem Jalankan pasangan fitur dengan dan tanpa indikator teknikal.
+    \todoitem Evaluasi kontribusi MA, EMA, RSI, dan MACD secara agregat.
+    \todoitem Hindari memasukkan tiga proporsi sentimen yang sepenuhnya redundan; pertimbangkan net sentiment.
+    \todoitem Uji signifikansi atau kestabilan peningkatan antarperiode.
+    \todoitem Tulis klaim hanya sesuai hasil ablation.
+\end{itemize}
+
+\subsection{Tahap 7: Pilot Sebelum Full Rerun}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Pilih 2--3 saham untuk pilot.
+    \todoitem Jalankan seluruh pipeline baru pada pilot.
+    \todoitem Verifikasi tidak ada leakage.
+    \todoitem Verifikasi tanggal prediksi dan harga awal.
+    \todoitem Verifikasi cumulative return manual.
+    \todoitem Verifikasi hasil metrik tidak menggandakan tanggal.
+    \todoitem Baru setelah pilot benar, jalankan seluruh saham dan kombinasi fitur.
+\end{itemize}
+
+\subsection{Tahap 8: Bangun Optimasi Portofolio Satu Periode yang Benar}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Bentuk expected cumulative simple return 22 hari per saham.
+    \todoitem Hitung covariance dari data historis sebelum tanggal keputusan.
+    \todoitem Tetapkan rolling covariance window.
+    \todoitem Tambahkan previous weight.
+    \todoitem Tambahkan risk penalty $\lambda$.
+    \todoitem Tambahkan turnover penalty $\rho$.
+    \todoitem Tetapkan max weight yang feasible tanpa normalisasi ke 100\%.
+    \todoitem Tambahkan cash asset.
+    \todoitem Simpan semua constraint dan status solver.
+    \todoitem Lakukan sensitivity analysis terhadap $\lambda$, $\rho$, dan max weight.
+\end{itemize}
+
+\subsection{Tahap 9: Kembangkan Menjadi MPC Receding Horizon}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Tentukan prediction horizon dan control horizon.
+    \todoitem Bentuk variabel bobot untuk beberapa control step.
+    \todoitem Masukkan return forecast per langkah.
+    \todoitem Masukkan covariance per langkah atau asumsi covariance tetap dalam horizon.
+    \todoitem Terapkan hanya keputusan pertama.
+    \todoitem Perbarui previous weight pada iterasi berikutnya.
+    \todoitem Tetapkan frekuensi rebalancing.
+    \todoitem Simpan histori bobot pada setiap tanggal.
+    \todoitem Hitung turnover dan biaya pada setiap perubahan bobot.
+\end{itemize}
+
+\subsection{Tahap 10: Evaluasi Portofolio yang Konsisten}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Bangun seri nilai portofolio dari alokasi dan harga aktual.
+    \todoitem Hitung realized daily return dari seri nilai portofolio.
+    \todoitem Hitung total return.
+    \todoitem Hitung annualized volatility.
+    \todoitem Hitung annualized Sharpe ratio.
+    \todoitem Hitung VaR dengan metode dan horizon yang dinyatakan.
+    \todoitem Hitung maximum drawdown.
+    \todoitem Hitung turnover.
+    \todoitem Hitung transaction cost dan slippage.
+    \todoitem Terapkan pembulatan lot dan catat sisa kas.
+\end{itemize}
+
+\subsection{Tahap 11: Baseline dan Benchmark}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Implementasikan equal-weight.
+    \todoitem Implementasikan buy-and-hold.
+    \todoitem Implementasikan global minimum variance.
+    \todoitem Implementasikan mean--variance tanpa LSTM confidence.
+    \todoitem Implementasikan benchmark indeks LQ45.
+    \todoitem Implementasikan cash/risk-free.
+    \todoitem Gunakan periode, biaya, dan universe yang sama.
+    \todoitem Tampilkan cumulative wealth seluruh strategi.
+\end{itemize}
+
+\subsection{Tahap 12: Walk-Forward Backtest}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Tentukan rangkaian tanggal rebalance.
+    \todoitem Pada setiap tanggal, gunakan hanya informasi historis.
+    \todoitem Perbarui forecast.
+    \todoitem Jalankan optimasi.
+    \todoitem Terapkan keputusan pertama.
+    \todoitem Catat nilai portofolio hingga rebalance berikutnya.
+    \todoitem Ulangi sampai akhir periode evaluasi.
+    \todoitem Bandingkan hasil dengan semua baseline.
+\end{itemize}
+
+\subsection{Tahap 13: Penulisan Ulang Jurnal}
+
+\begin{itemize}[leftmargin=1.2cm]
+    \todoitem Ganti judul template.
+    \todoitem Tulis abstrak berdasarkan hasil baru.
+    \todoitem Perbarui keywords.
+    \todoitem Sesuaikan jenis template conference atau journal dengan target publikasi.
+    \todoitem Tulis definisi target yang sama dengan kode.
+    \todoitem Tulis tanggal split aktual.
+    \todoitem Jelaskan common test period.
+    \todoitem Jelaskan metode pemilihan fitur dan saham dari validation.
+    \todoitem Jelaskan formula score secara lengkap.
+    \todoitem Jelaskan arsitektur LSTM dan bentuk output 22 langkah.
+    \todoitem Jelaskan formulasi MPC yang benar.
+    \todoitem Jelaskan covariance, previous weight, risk penalty, turnover penalty, dan cash.
+    \todoitem Pisahkan asset-level risk dan portfolio-level risk.
+    \todoitem Tambahkan baseline table.
+    \todoitem Tambahkan cumulative wealth figure.
+    \todoitem Tambahkan rolling weight figure.
+    \todoitem Tambahkan limitations and threats to validity.
+    \todoitem Tulis kesimpulan yang membedakan technical feasibility dan economic superiority.
+\end{itemize}
+
+\section{Kriteria Kelulusan Pipeline Revisi}
+
+Pipeline baru dapat dianggap siap digunakan untuk penulisan hasil final apabila seluruh syarat berikut terpenuhi:
+
+\begin{enumerate}
+    \item Definisi return konsisten dari preprocessing sampai keuntungan rupiah.
+    \item Tidak ada test-set selection bias.
+    \item Tidak ada overlap target antar-split yang tidak disengaja.
+    \item Latest inference memakai 60 hari terakhir yang benar.
+    \item Evaluasi multi-step berbasis tanggal unik atau origin non-overlapping.
+    \item Confidence berasal dari validation/rolling history dan tidak disebut probabilitas.
+    \item Optimizer memakai covariance, previous weight, dan constraint yang feasible.
+    \item Jika disebut MPC, proses benar-benar receding horizon.
+    \item Portfolio volatility dihitung dengan $\mathbf{w}^{T}\Sigma\mathbf{w}$.
+    \item Semua return, grafik, tabel, dan profit memakai titik awal yang sama.
+    \item Baseline tersedia.
+    \item Hasil setelah biaya transaksi tersedia.
+    \item Seluruh klaim jurnal dapat ditelusuri ke file hasil dan fungsi kode.
+\end{enumerate}
+
+\section{Template Kesimpulan Akademik Setelah Revisi}
+
+Kalimat kesimpulan tidak boleh ditentukan sebelum eksperimen ulang selesai. Namun, struktur yang aman adalah:
+
+\begin{quote}
+Penelitian ini mengembangkan pipeline prediksi return multi-step berbasis LSTM dan alokasi portofolio berbasis optimasi receding horizon. Model dipilih menggunakan validation set, sedangkan test set hanya digunakan untuk evaluasi akhir. Kinerja prediksi dinilai menggunakan metrik harian dan cumulative return 22 hari, sementara kinerja investasi dibandingkan dengan equal-weight, buy-and-hold, minimum variance, indeks LQ45, dan cash benchmark. Hasil menunjukkan [isi sesuai hasil aktual]. Dengan demikian, penelitian membuktikan [technical feasibility/economic improvement] pada kondisi [periode dan batasan], tetapi masih memiliki keterbatasan berupa [keterbatasan aktual].
+\end{quote}
+
+Jika hasil akhir tetap negatif, kesimpulan yang sah adalah:
+
+\begin{quote}
+Framework berhasil menghasilkan alokasi yang feasible dan mengikuti constraint, tetapi belum menunjukkan keunggulan ekonomi terhadap strategi sederhana pada periode pengujian. Hasil tersebut menunjukkan kelayakan teknis integrasi model, bukan bukti bahwa strategi secara konsisten menghasilkan return lebih tinggi.
+\end{quote}
+
+\section{Penutup}
+
+Prioritas revisi bukan memperindah tabel atau mengganti narasi, melainkan memperbaiki empat fondasi utama: definisi return, pemisahan data, evaluasi multi-step, dan formulasi optimasi. Setelah empat bagian tersebut benar, eksperimen dapat dijalankan ulang secara bertahap. Hasil baru, baik positif maupun negatif, kemudian dapat ditulis dengan lebih kuat karena setiap angka memiliki sumber, tanggal, formula, dan kode yang konsisten.
+
+\end{document}
